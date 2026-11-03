@@ -94,3 +94,13 @@ test('钱包为空时不编造 0 元余额', () => {
   assert.equal(summary.bonus, null);
   assert.equal(summary.totalMicroFen, 0);
 });
+
+test('胶囊标签去掉重复的币种符号，但保留负号与不足一分标记', () => {
+  const strip = logic.stripCurrencySymbol;
+  assert.equal(strip('¥ 2.14CNY'), '2.14CNY');
+  assert.equal(strip('¥ 1,712.78CNY'), '1,712.78CNY');
+  assert.equal(strip('<¥ 0.01CNY'), '<0.01CNY');
+  assert.equal(strip('-¥ 15.00CNY'), '-15.00CNY');
+  assert.equal(strip('$ 2.00USD'), '2.00USD');
+  assert.equal(strip('¥ 0.00CNY'), '0.00CNY');
+});
