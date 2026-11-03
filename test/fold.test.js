@@ -161,3 +161,20 @@ test('本回合费用不受跨回合的旧样本影响', () => {
   assert.equal(viewCostState(state).turnYuan, '¥ 2.00CNY');
   assert.equal(viewCostState(state).yuan, '¥ 4.00CNY');
 });
+
+test('旧检查点没有 turn 字段时仍可继续折叠（增量字段不要求清缓存）', () => {
+  const legacy = createCostState();
+  delete legacy.turn;
+  const view = viewCostState(legacy);
+  assert.equal(view.turnYuan, '¥ 0.00CNY');
+  const next = applyCostEvent(legacy, message({ step: 1, usage: usage({ out: 1_000_000 }) }));
+  assert.equal(viewCostState(next).turnYuan, '¥ 8.00CNY');
+  assert.equal(viewCostState(next).yuan, '¥ 8.00CNY');
+});
+
+test('旧状态经 stateSchema 归一化后保留金额，只补默认 turn', () => {
+  const legacy = createCostState();
+  delete legacy.turn;
+  const parsed = { ...legacy };
+  assert.equal(viewCostState(parsed).yuan, '¥ 0.00CNY');
+});

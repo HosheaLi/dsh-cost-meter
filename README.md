@@ -77,6 +77,23 @@ DeepSeek 的账单有三个坑，随便踩一个算出来就是错的：
 | [dsh-usage-monitor](https://github.com/Dekurri/dsh-usage-monitor) | **「三种口径不要相加」** —— 会话日志漏掉自动审核/标题/压缩/联网搜索等辅助调用，平台账单必然更高；余额差法在区间内有充值时不可信 | 它自建按天复式账本 + 11 个板块面板，规模远超「一枚胶囊」，这里只保留两采样点对账 |
 | [dsh-deepseek-cost-live](https://github.com/xtd1145/dsh-deepseek-cost-live) | 余额失败时保留上次成功数据并标记 stale；历史重扫 | 它用 API Key 直连 `/user/balance`，而 DSH 账户体系下走 `ctx.deepseekAccount` 更稳且不碰凭据 |
 
+## 实现上踩过的两个坑
+
+写在这里是因为它们都不是「代码写错」，而是平台契约的陷阱，换个插件同样会踩：
+
+1. **`ctx.interval` / `ctx.timeout` 是 timer 服务混入的方法**，访问它必须先声明
+   `inject: ['timer']`，否则直接抛 `cannot get property "timer" without inject`。
+   如果这行排在 `apply` 的早期，后面的初始化全部不执行 —— 表现为插件「装上了但什么都不工作」。
+   修法：**必需的东西先注册**（投影、RPC），可选增强包在 `try/catch` 里；定时器改用宿主自带的
+   `setInterval` + `ctx.effect` 清理，不为一个 24 小时任务引入服务硬依赖。
+2. **抬 `stateVersion` 会连坐**：`dsh-session-projection` 的 `restore()` 对「检查点缺行或
+   版本不符」是 `throw`（只在 `baseSeq = 0` 时才允许 refold），所以抬版本等于让每个已有会话的
+   冷读报错、投影整条消失。修法：能靠 `stateSchema.parse` 补默认值的增量字段就不抬版本
+   （本插件就是这么做的）；真要抬，必须同时清空
+   `$DSH_HOME/storages/session_projcache/sessions/`（纯派生缓存，删了会 refold）。
+3. 诊断入口：`$DSH_HOME/cost-meter/diag.log` 记录每次投影注册的结果与路径，
+   RPC 的 `debug` 方法回读同样的状态 —— 桌面端读不到宿主 stdout，这类问题必须留可读证据。
+
 ## 已知边界
 
 - **三种口径不要相加**：本插件是**会话日志口径**，只统计产生 `assistant/message` 的模型调用。
