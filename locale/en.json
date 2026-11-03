@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Cost meter",
+    "description": "Shows what this session cost under DeepSeek's official peak/off-peak pricing, priced per call, and reconciles it against the account balance."
+  }
+}
