@@ -13,7 +13,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { formatYuan } from '../lib/pricing.js';
+import { formatMoney } from '../lib/pricing.js';
 
 /** 用最小 react 桩把 client bundle 加载起来，返回它的 `__logic`。 */
 function loadClientLogic() {
@@ -51,7 +51,7 @@ const logic = loadClientLogic();
 
 test('bundle 暴露的桶与宿主侧命名空间一致', () => {
   assert.equal(typeof logic.decimalToMicroFen, 'function');
-  assert.equal(typeof logic.fmtYuan, 'function');
+  assert.equal(typeof logic.fmtMoney, 'function');
   assert.equal(typeof logic.walletSummary, 'function');
   assert.equal(Object.keys(logic.ZH).length, Object.keys(logic.EN).length);
 });
@@ -68,12 +68,12 @@ test('平台余额字符串按十进制精确转成微分，不经过浮点', ()
 test('客户端金额格式化与宿主侧逐位一致（0 到 20 元的密集采样）', () => {
   const samples = [0, 1, 2, 999, 2000, 123456, 2_000_000, 12_345_678, 100_000_000, 250_000_000, 1_234_500_000, 2_000_000_000];
   for (const microFen of samples) {
-    assert.equal(logic.fmtYuan(microFen), formatYuan(microFen), `microFen=${microFen}`);
+    assert.equal(logic.fmtMoney(microFen), formatMoney(microFen), `microFen=${microFen}`);
   }
   // 再扫一遍整元区间，确保进位/截断规则没有分支差异
   for (let yuan = 0; yuan <= 20; yuan += 1) {
     const microFen = yuan * 100_000_000 + 4_321_000;
-    assert.equal(logic.fmtYuan(microFen), formatYuan(microFen), `microFen=${microFen}`);
+    assert.equal(logic.fmtMoney(microFen), formatMoney(microFen), `microFen=${microFen}`);
   }
 });
 

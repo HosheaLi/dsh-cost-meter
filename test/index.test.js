@@ -40,8 +40,8 @@ test('投影 apply 会折叠 assistant/message 并输出可序列化视图', () 
   };
   const state = costProjection.apply(costProjection.init(), event);
   const view = costProjection.wire.view(state);
-  assert.equal(view.yuan, '¥2.00');
-  assert.equal(view.peakYuan, '¥2.00');
+  assert.equal(view.yuan, '¥ 2.00CNY');
+  assert.equal(view.peakYuan, '¥ 2.00CNY');
   assert.deepEqual(JSON.parse(JSON.stringify(view)), view);
 });
 
@@ -49,8 +49,8 @@ test('投影把 web_search 记成按次费用，且不计入模型费用', () =>
   const state = costProjection.apply(costProjection.init(), { type: 'tool/call', seq: 2, time: Date.now(), data: { name: 'web_search' } });
   const view = costProjection.wire.view(state);
   assert.equal(view.searchCalls, 1);
-  assert.equal(view.searchYuan, '¥0.005');
-  assert.equal(view.modelYuan, '¥0');
+  assert.equal(view.searchYuan, '<¥ 0.01CNY');
+  assert.equal(view.modelYuan, '¥ 0.00CNY');
 });
 
 test('只认 DeepSeek 侧的网页工具名，别的工具不计费', () => {

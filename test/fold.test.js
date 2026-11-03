@@ -37,7 +37,7 @@ function message({ turn = 1, step = 1, time = PEAK_TIME, model = 'deepseek-flash
 test('空状态没有费用', () => {
   const view = viewCostState(EMPTY_COST_STATE);
   assert.equal(view.microFen, 0);
-  assert.equal(view.yuan, '¥0');
+  assert.equal(view.yuan, '¥ 0.00CNY');
   assert.equal(view.pricedCalls, 0);
 });
 
@@ -45,7 +45,7 @@ test('单次调用：高峰 flash 1M 未命中 = 2 元', () => {
   const state = applyCostEvent(createCostState(), message({ usage: usage({ miss: 1_000_000 }) }));
   const view = viewCostState(state);
   assert.equal(view.microFen, 200_000_000);
-  assert.equal(view.yuan, '¥2.00');
+  assert.equal(view.yuan, '¥ 2.00CNY');
   assert.equal(view.peakMicroFen, 200_000_000);
   assert.equal(view.offPeakMicroFen, 0);
 });
@@ -132,16 +132,16 @@ test('本回合费用：turn/start 归零，之后的调用累加', () => {
   let state = createCostState();
   state = applyCostEvent(state, { type: 'turn/start', seq: 0, time: PEAK_TIME, data: { turn: 1 } });
   state = applyCostEvent(state, message({ turn: 1, step: 1, usage: usage({ out: 1_000_000 }) }));
-  assert.equal(viewCostState(state).turnYuan, '¥8.00');
+  assert.equal(viewCostState(state).turnYuan, '¥ 8.00CNY');
   state = applyCostEvent(state, message({ turn: 1, step: 2, usage: usage({ out: 1_000_000 }) }));
-  assert.equal(viewCostState(state).turnYuan, '¥16.00');
+  assert.equal(viewCostState(state).turnYuan, '¥ 16.00CNY');
   // 新回合归零，会话总额保留
   state = applyCostEvent(state, { type: 'turn/start', seq: 9, time: PEAK_TIME, data: { turn: 2 } });
-  assert.equal(viewCostState(state).turnYuan, '¥0');
-  assert.equal(viewCostState(state).yuan, '¥16.00');
+  assert.equal(viewCostState(state).turnYuan, '¥ 0.00CNY');
+  assert.equal(viewCostState(state).yuan, '¥ 16.00CNY');
   state = applyCostEvent(state, message({ turn: 2, step: 1, usage: usage({ miss: 1_000_000 }) }));
-  assert.equal(viewCostState(state).turnYuan, '¥2.00');
-  assert.equal(viewCostState(state).yuan, '¥18.00');
+  assert.equal(viewCostState(state).turnYuan, '¥ 2.00CNY');
+  assert.equal(viewCostState(state).yuan, '¥ 18.00CNY');
 });
 
 test('本回合费用与同 step 替换保持一致（替换而非累加）', () => {
@@ -149,7 +149,7 @@ test('本回合费用与同 step 替换保持一致（替换而非累加）', ()
   state = applyCostEvent(state, { type: 'turn/start', seq: 0, time: PEAK_TIME, data: { turn: 1 } });
   state = applyCostEvent(state, message({ step: 1, usage: usage({ out: 1_000_000 }) }));
   state = applyCostEvent(state, message({ step: 1, usage: usage({ out: 500_000 }) }));
-  assert.equal(viewCostState(state).turnYuan, '¥4.00');
+  assert.equal(viewCostState(state).turnYuan, '¥ 4.00CNY');
 });
 
 test('本回合费用不受跨回合的旧样本影响', () => {
@@ -158,6 +158,6 @@ test('本回合费用不受跨回合的旧样本影响', () => {
   state = applyCostEvent(state, message({ turn: 1, step: 1, usage: usage({ miss: 1_000_000 }) }));
   state = applyCostEvent(state, { type: 'turn/start', seq: 4, time: PEAK_TIME, data: { turn: 2 } });
   state = applyCostEvent(state, message({ turn: 2, step: 1, usage: usage({ miss: 1_000_000 }) }));
-  assert.equal(viewCostState(state).turnYuan, '¥2.00');
-  assert.equal(viewCostState(state).yuan, '¥4.00');
+  assert.equal(viewCostState(state).turnYuan, '¥ 2.00CNY');
+  assert.equal(viewCostState(state).yuan, '¥ 4.00CNY');
 });

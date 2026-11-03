@@ -22,7 +22,7 @@ import { join } from 'node:path';
 import { zstdDecompressSync } from 'node:zlib';
 
 import { createCostState, applyCostEvent, applySearchEvent, viewCostState } from '../lib/fold.js';
-import { PRICING, formatYuan, formatYuanFull } from '../lib/pricing.js';
+import { PRICING, formatMoney, formatMoneyExact } from '../lib/pricing.js';
 
 /** 按次计费的网页工具（DeepSeek 从北京时间 2026-11-01 00:00 起计费）。 */
 const SEARCH_TOOLS = new Set(['web_search', 'web_fetch']);
@@ -144,12 +144,12 @@ async function main(argv) {
       rows.push({ file, id: header?.id ?? file, ...view });
     }
     if (asJson) {
-      console.log(JSON.stringify({ totalMicroFen: total, totalYuan: formatYuanFull(total), sessions: rows }, null, 2));
+      console.log(JSON.stringify({ totalMicroFen: total, totalYuan: formatMoneyExact(total), sessions: rows }, null, 2));
       return;
     }
     rows.sort((a, b) => b.microFen - a.microFen);
-    for (const row of rows.slice(0, 20)) console.log(`${formatYuan(row.microFen).padStart(12)}  ${row.id}`);
-    console.log(`\n共 ${rows.length} 个会话，合计 ${formatYuanFull(total)}`);
+    for (const row of rows.slice(0, 20)) console.log(`${formatMoney(row.microFen).padStart(12)}  ${row.id}`);
+    console.log(`\n共 ${rows.length} 个会话，合计 ${formatMoney(total)}`);
     return;
   }
 

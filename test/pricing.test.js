@@ -12,7 +12,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { PRICING, isPeak, shanghaiParts, resolveSegment, attemptCost, formatYuan, formatYuanFull } from '../lib/pricing.js';
+import { PRICING, isPeak, shanghaiParts, resolveSegment, attemptCost, formatMoney, formatMoneyExact } from '../lib/pricing.js';
 
 /** 北京时间 → epoch ms（UTC+8，无夏令时，可安全手算）。 */
 function bj(year, month, day, hour = 10, minute = 0, second = 0) {
@@ -25,23 +25,23 @@ test('空闲时段：flash 1M 未命中输入 = 1.00 元', () => {
   // 2026-11-04 是周三，02:00 北京时间 → 空闲
   const cost = attemptCost({ time: bj(2026, 11, 4, 2), model: 'deepseek-flash', uncachedInputTokens: 1_000_000 });
   assert.equal(cost.peak, false);
-  assert.equal(formatYuan(cost.microFen), '¥1.00');
+  assert.equal(formatMoney(cost.microFen), '¥ 1.00CNY');
 });
 
 test('高峰时段：flash 1M 未命中输入 = 2.00 元', () => {
   const cost = attemptCost({ time: bj(2026, 11, 4, 10), model: 'deepseek-flash', uncachedInputTokens: 1_000_000 });
   assert.equal(cost.peak, true);
-  assert.equal(formatYuan(cost.microFen), '¥2.00');
+  assert.equal(formatMoney(cost.microFen), '¥ 2.00CNY');
 });
 
 test('空闲：flash 1M 缓存命中 = 0.02 元；高峰 = 0.04 元', () => {
-  assert.equal(formatYuan(attemptCost({ time: bj(2026, 11, 4, 2), model: 'deepseek-flash', cacheReadTokens: 1_000_000 }).microFen), '¥0.02');
-  assert.equal(formatYuan(attemptCost({ time: bj(2026, 11, 4, 10), model: 'deepseek-flash', cacheReadTokens: 1_000_000 }).microFen), '¥0.04');
+  assert.equal(formatMoney(attemptCost({ time: bj(2026, 11, 4, 2), model: 'deepseek-flash', cacheReadTokens: 1_000_000 }).microFen), '¥ 0.02CNY');
+  assert.equal(formatMoney(attemptCost({ time: bj(2026, 11, 4, 10), model: 'deepseek-flash', cacheReadTokens: 1_000_000 }).microFen), '¥ 0.04CNY');
 });
 
 test('输出：flash 高峰 1M = 8.00 元；v4-pro 高峰 1M = 27.00 元', () => {
-  assert.equal(formatYuan(attemptCost({ time: bj(2026, 11, 4, 10), model: 'deepseek-flash', outputTokens: 1_000_000 }).microFen), '¥8.00');
-  assert.equal(formatYuan(attemptCost({ time: bj(2026, 11, 4, 10), model: 'deepseek-v4-pro', outputTokens: 1_000_000 }).microFen), '¥27.00');
+  assert.equal(formatMoney(attemptCost({ time: bj(2026, 11, 4, 10), model: 'deepseek-flash', outputTokens: 1_000_000 }).microFen), '¥ 8.00CNY');
+  assert.equal(formatMoney(attemptCost({ time: bj(2026, 11, 4, 10), model: 'deepseek-v4-pro', outputTokens: 1_000_000 }).microFen), '¥ 27.00CNY');
 });
 
 test('三桶相加：flash 高峰 1M+1M+1M = 2 + 0.04 + 8 = 10.04 元', () => {
@@ -52,7 +52,7 @@ test('三桶相加：flash 高峰 1M+1M+1M = 2 + 0.04 + 8 = 10.04 元', () => {
     cacheReadTokens: 1_000_000,
     outputTokens: 1_000_000,
   });
-  assert.equal(formatYuan(cost.microFen), '¥10.04');
+  assert.equal(formatMoney(cost.microFen), '¥ 10.04CNY');
 });
 
 test('高峰窗口边界：11:59:59 高峰，12:00:00 空闲，13:59:59 空闲，14:00:00 高峰，17:59:59 高峰，18:00:00 空闲', () => {
@@ -105,7 +105,7 @@ test('未知模型回落到兜底模型并标记 estimated', () => {
   const cost = attemptCost({ time: bj(2026, 11, 4, 10), model: 'some-new-model', outputTokens: 1_000_000 });
   assert.equal(cost.model, 'deepseek-flash');
   assert.equal(cost.estimated, true);
-  assert.equal(formatYuan(cost.microFen), '¥8.00');
+  assert.equal(formatMoney(cost.microFen), '¥ 8.00CNY');
 });
 
 test('小额累加不丢精度：0.02 元拆成 1000 次 1 token 命中，合计仍精确', () => {
@@ -115,14 +115,29 @@ test('小额累加不丢精度：0.02 元拆成 1000 次 1 token 命中，合计
   }
   // 1000 token × 0.02 元/1M = 0.00002 元
   assert.equal(microFen, 2_000);
-  assert.equal(formatYuanFull(microFen), '¥0.00002');
+  assert.equal(formatMoneyExact(microFen), '¥ 0.00002CNY');
 });
 
-test('formatYuan 对不足一分显示更多小数位，不留 0.00', () => {
-  assert.equal(formatYuan(0), '¥0');
-  assert.equal(formatYuan(123_456), '¥0.0012');
-  assert.equal(formatYuan(100_000_000), '¥1.00');
-  assert.equal(formatYuan(1_234_500_000), '¥12.35');
+test('金额按官方页面口径渲染：¥ 1,712.78CNY', () => {
+  assert.equal(formatMoney(0), '¥ 0.00CNY');
+  assert.equal(formatMoney(999_999), '<¥ 0.01CNY', '不足一分显示上限标记而不是 0.00');
+  assert.equal(formatMoney(1_000_000), '¥ 0.01CNY');
+  assert.equal(formatMoney(200_000_000), '¥ 2.00CNY');
+  assert.equal(formatMoney(123_450_000_000), '¥ 1,234.50CNY');
+  assert.equal(formatMoney(171_278_000_000), '¥ 1,712.78CNY');
+  assert.equal(formatMoney(-1_500_000_000), '-¥ 15.00CNY');
+  // 与平台一致：向下截断，不四舍五入
+  assert.equal(formatMoney(199_900_000), '¥ 1.99CNY');
+});
+
+test('美元钱包用 $ 与 USD', () => {
+  assert.equal(formatMoney(200_000_000, 'USD'), '$ 2.00USD');
+});
+
+test('全精度金额用于悬停提示与离线输出', () => {
+  assert.equal(formatMoneyExact(2_000), '¥ 0.00002CNY');
+  assert.equal(formatMoneyExact(723_456_789), '¥ 7.23456789CNY');
+  assert.equal(formatMoneyExact(171_278_000_000), '¥ 1,712.78CNY');
 });
 
 test('分段：老事件按当时段计价，新段不影响老事件', () => {
@@ -135,8 +150,8 @@ test('分段：老事件按当时段计价，新段不影响老事件', () => {
   };
   const oldCost = attemptCost({ time: bj(2026, 3, 4, 2), model: 'deepseek-flash', uncachedInputTokens: 1_000_000 }, table);
   const newCost = attemptCost({ time: bj(2026, 7, 4, 2), model: 'deepseek-flash', uncachedInputTokens: 1_000_000 }, table);
-  assert.equal(formatYuan(oldCost.microFen), '¥1.00');
-  assert.equal(formatYuan(newCost.microFen), '¥2.00');
+  assert.equal(formatMoney(oldCost.microFen), '¥ 1.00CNY');
+  assert.equal(formatMoney(newCost.microFen), '¥ 2.00CNY');
   assert.equal(resolveSegment(bj(2026, 3, 4), table).from, '1970-01-01');
   assert.equal(resolveSegment(bj(2026, 7, 4), table).from, '2026-06-01');
 });
