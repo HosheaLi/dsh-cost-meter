@@ -1,8 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none">
-  <!-- 本插件原创图标：一枚带 ¥ 记号的硬币，外加表示分时的两段弧 -->
-  <circle cx="24" cy="24" r="15" stroke="currentColor" stroke-width="2.5" opacity="0.55"/>
-  <path d="M17 15.5h14M17 21h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
-  <path d="M24 12.5v23" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
-  <path d="M17 27.5 24 35.5 31 27.5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M24 3.5v2.6M24 41.9v2.6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" opacity="0.45"/>
+  <!-- 本插件原创图标：人民币符号 ¥（宿主图标集里没有任何货币类图标） -->
+  <path d="M14 8l10 15 10-15" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M24 23v18" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+  <path d="M15 26h18M15 33h18" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
 </svg>

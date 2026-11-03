@@ -1,7 +1,8 @@
 # dsh-cost-meter
 
-在 DSH 对话底部的统计条上，紧挨着「上下文占用 / token 统计」两枚胶囊，加第三枚**费用**胶囊：
-按 DeepSeek 官方**峰谷分时价目**、对**每一次模型调用**分别计价，并可与账户余额对账。
+在 DSH 对话底部的统计条上，紧挨着「上下文占用 / token 统计」两枚胶囊，加第三枚 **¥ 费用**胶囊：
+按 DeepSeek 官方**峰谷分时价目**、对**每一次模型调用**分别计价，显示**本回合 / 本会话**花费、
+**当前处于高峰还是空闲**（含下次切换时刻），并可与账户余额对账。
 
 ## 它解决什么问题
 
@@ -22,11 +23,25 @@ DeepSeek 的账单有三个坑，随便踩一个算出来就是错的：
 | 定价 | `lib/pricing.js` | 价目表分段（`from` 生效日）+ 峰谷判定 + 整数「微分」累加（1 微分 = 1e-8 元，全程无浮点） |
 | 折叠 | `lib/fold.js` | 把 durable 会话事件折成费用；语义**镜像**宿主自带的 `tokenUsage` 投影，所以两者的 token 总账天然一致 |
 | 投影 | `lib/index.js` | 向 `ctx.sessionProjections` 注册 `sessionCost`，客户端 push 读取，不轮询 |
+| 节假日 | `lib/holidays.js` | 从 [holiday-cn](https://github.com/NateScarlet/holiday-cn) 订阅按年放假 JSON，启动后每日刷新 |
 | 界面 | `lib/client.js` | `conversation.composer.dock` 的 `cost` 单元（order 2）+ 明细弹层 + 余额对账 |
 | 离线 | `bin/cost.mjs` | 不开 App 也能算：`node bin/cost.mjs <session.v4.jsonl.zstd>` |
 
 **这个插件不占模型上下文**：不注册任何 tool、不注入提示词、不往会话日志写事件。
 （做成 tool 或 MCP 的话，schema 会进每一轮提示词 —— 这里刻意没有。）
+
+## 节假日为什么是订阅来的
+
+「不含中国法定节假日」这一条必须有当年放假表才能落地，而放假安排每年由国办发文、逐年变化。
+硬编码一份必然过期，所以这里接社区维护的订阅源 `NateScarlet/holiday-cn`：
+
+- 地址 `https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/<年>.json`，
+  `papers` 字段直接给出国办发文链接，可追溯到官方原文；
+- 只取 `isOffDay: true` 的日期；调休上班的周六/周日按官方口径仍是周末，本来就空闲，不单独建模；
+- 启动后拉一次，之后**每 24 小时**刷新一次，结果落 `$DSH_HOME/cost-meter/holidays.json`；
+- **失败是无害的**：内置 2026 表继续生效，弹层里会写明当前用的是内置表还是订阅数据及更新时刻。
+
+夹具测试把订阅源的真实 2026 数据与内置表逐日比对（33 天完全一致），表漂了会直接红。
 
 ## 余额对账（价格调整与活动的唯一手段）
 
@@ -44,12 +59,26 @@ DeepSeek 的账单有三个坑，随便踩一个算出来就是错的：
 > 不做后台静默抓取：页面改版时静默失败比手动点一下危险得多。解析器用真实抓下来的
 > `test/fixtures/pricing.zh.md` 做夹具测试，解析失败一律抛错并保留旧表。
 
+## 同类项目与借鉴
+
+做之前先扫了一遍已开源的同类实现，明确抄了什么、没抄什么：
+
+| 项目 | 借鉴 | 没抄及原因 |
+|---|---|---|
+| [ccusage](https://github.com/ccusage/ccusage) | 离线 CLI 与界面共用同一份折叠逻辑，所以 CLI 能证伪界面（`bin/cost.mjs`） | 它的 5 小时计费块是 Anthropic 订阅制的概念，DeepSeek 按 token 计费不适用 |
+| [dsh-cost-gauge](https://github.com/wjingshan/dsh-cost-gauge) | **本回合花费**（`turn/start` 归零重算、同一 `priceAt` 路径）；**高峰/空闲实时指示**；Electron 拖动热区里的 `fixed` 元素必须声明 `-webkit-app-region:no-drag` | 浮动表盘/贴边吸附是另一套交互，放这里会喧宾夺主 |
+| [dsh-usage-monitor](https://github.com/Dekurri/dsh-usage-monitor) | **「三种口径不要相加」** —— 会话日志漏掉自动审核/标题/压缩/联网搜索等辅助调用，平台账单必然更高；余额差法在区间内有充值时不可信 | 它自建按天复式账本 + 11 个板块面板，规模远超「一枚胶囊」，这里只保留两采样点对账 |
+| [dsh-deepseek-cost-live](https://github.com/xtd1145/dsh-deepseek-cost-live) | 余额失败时保留上次成功数据并标记 stale；历史重扫 | 它用 API Key 直连 `/user/balance`，而 DSH 账户体系下走 `ctx.deepseekAccount` 更稳且不碰凭据 |
+
 ## 已知边界
 
+- **三种口径不要相加**：本插件是**会话日志口径**，只统计产生 `assistant/message` 的模型调用。
+  自动审核、会话标题生成、上下文压缩、联网搜索等辅助调用真实计费但不产生会话事件；
+  开放平台账单还是**账户级**的（同账号其它设备/Key 也算）。所以「本会话 ¥X」≠「这段时间账单多了 ¥X」。
 - **只计 provider 上报的 usage**：被中断或没有 usage 的调用只计数不计费（弹层会写明次数）。
   这是刻意的 —— 不猜没被上报的 token。
-- **节假日表只内置 2026 年**（国办发明电〔2025〕7 号）。其它年份回落为「只按周一至周五」，
-  会把这些年的周中假期误判成高峰。补数据即在价目段里加 `holidays`。
+- **节假日**：内置 2026 表（国办发明电〔2025〕7 号）作为离线兜底；联网时以订阅源为准。
+  订阅源停更时不会崩，只是表会停在最后一次成功的那份。
 - **CNY 与 USD 是两套区域价目，不是汇率换算**。当前价目表是人民币，币种随余额钱包的
   `currency` 判定。
 - **网页工具按调用次数估算**：`web_search` / `web_fetch` 每次算 1 次请求（5 元/千次起，

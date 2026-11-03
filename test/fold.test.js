@@ -127,3 +127,37 @@ test('视图是纯 JSON，可被投影 wire 序列化', () => {
   const view = viewCostState(state);
   assert.deepEqual(JSON.parse(JSON.stringify(view)), view);
 });
+
+test('本回合费用：turn/start 归零，之后的调用累加', () => {
+  let state = createCostState();
+  state = applyCostEvent(state, { type: 'turn/start', seq: 0, time: PEAK_TIME, data: { turn: 1 } });
+  state = applyCostEvent(state, message({ turn: 1, step: 1, usage: usage({ out: 1_000_000 }) }));
+  assert.equal(viewCostState(state).turnYuan, '¥8.00');
+  state = applyCostEvent(state, message({ turn: 1, step: 2, usage: usage({ out: 1_000_000 }) }));
+  assert.equal(viewCostState(state).turnYuan, '¥16.00');
+  // 新回合归零，会话总额保留
+  state = applyCostEvent(state, { type: 'turn/start', seq: 9, time: PEAK_TIME, data: { turn: 2 } });
+  assert.equal(viewCostState(state).turnYuan, '¥0');
+  assert.equal(viewCostState(state).yuan, '¥16.00');
+  state = applyCostEvent(state, message({ turn: 2, step: 1, usage: usage({ miss: 1_000_000 }) }));
+  assert.equal(viewCostState(state).turnYuan, '¥2.00');
+  assert.equal(viewCostState(state).yuan, '¥18.00');
+});
+
+test('本回合费用与同 step 替换保持一致（替换而非累加）', () => {
+  let state = createCostState();
+  state = applyCostEvent(state, { type: 'turn/start', seq: 0, time: PEAK_TIME, data: { turn: 1 } });
+  state = applyCostEvent(state, message({ step: 1, usage: usage({ out: 1_000_000 }) }));
+  state = applyCostEvent(state, message({ step: 1, usage: usage({ out: 500_000 }) }));
+  assert.equal(viewCostState(state).turnYuan, '¥4.00');
+});
+
+test('本回合费用不受跨回合的旧样本影响', () => {
+  let state = createCostState();
+  state = applyCostEvent(state, { type: 'turn/start', seq: 0, time: PEAK_TIME, data: { turn: 1 } });
+  state = applyCostEvent(state, message({ turn: 1, step: 1, usage: usage({ miss: 1_000_000 }) }));
+  state = applyCostEvent(state, { type: 'turn/start', seq: 4, time: PEAK_TIME, data: { turn: 2 } });
+  state = applyCostEvent(state, message({ turn: 2, step: 1, usage: usage({ miss: 1_000_000 }) }));
+  assert.equal(viewCostState(state).turnYuan, '¥2.00');
+  assert.equal(viewCostState(state).yuan, '¥4.00');
+});
