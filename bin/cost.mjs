@@ -17,11 +17,13 @@
 
 import { createReadStream } from 'node:fs';
 import { readFile, readdir, stat } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { zstdDecompressSync } from 'node:zlib';
+import { createZstdDecompress, zstdDecompressSync } from 'node:zlib';
 
 import { createCostState, applyCostEvent, applySearchEvent, viewCostState } from '../lib/fold.js';
+import { buildDescendants, summarizeChildren } from '../lib/tree.js';
 import { PRICING, formatMoney, formatMoneyExact } from '../lib/pricing.js';
 
 /** 按次计费的网页工具（DeepSeek 从北京时间 2026-11-01 00:00 起计费）。 */
@@ -67,6 +69,43 @@ export function foldEvents(events, table = PRICING) {
   }
   if (searchCalls > 0) state = applySearchEvent(state, searchCalls, table);
   return { state, view: viewCostState(state), header };
+}
+
+/**
+ * 只读出一份会话日志的首行（header）。
+ *
+ * 全量解压 100 多份日志只为拿 header 太浪费，这里流式解压到第一个换行就停。
+ * @param path - 会话日志路径。
+ * @returns 首行文本；读不到时返回空串。
+ */
+export async function readFirstLine(path) {
+  if (!path.endsWith('.zstd')) {
+    const text = await readFile(path, 'utf8');
+    return text.slice(0, text.indexOf('\n') === -1 ? text.length : text.indexOf('\n'));
+  }
+  return new Promise((resolve) => {
+    const source = createReadStream(path, { highWaterMark: 64 * 1024 });
+    const unzip = createZstdDecompress();
+    let buffer = '';
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      source.destroy();
+      unzip.destroy();
+      resolve(value);
+    };
+    unzip.on('data', (chunk) => {
+      buffer += chunk.toString('utf8');
+      const index = buffer.indexOf('\n');
+      if (index !== -1) finish(buffer.slice(0, index));
+      if (buffer.length > 4 * 1024 * 1024) finish('');
+    });
+    unzip.on('error', () => finish(''));
+    unzip.on('end', () => finish(buffer));
+    source.on('error', () => finish(''));
+    source.pipe(unzip);
+  });
 }
 
 /** 本机会话根目录（遵循 DSH_HOME 约定）。 */
@@ -127,10 +166,62 @@ function report(label, view) {
   console.log(lines.join('\n'));
 }
 
+/**
+ * 打印一个会话及其全部后代会话的费用树。
+ *
+ * 这是界面弹层里那份树形汇总的**独立复算**：它只读日志，不碰投影缓存，
+ * 所以两者数字一致才说明界面没接错数据源。
+ * @param rootId - 根会话 id。
+ */
+export async function reportTree(rootId) {
+  const files = await listSessionFiles(sessionsRoot());
+  const entries = [];
+  for (const file of files) {
+    const line = await readFirstLine(file);
+    if (line === '') continue;
+    try {
+      const header = JSON.parse(line);
+      if (header?.type === 'session' && typeof header.id === 'string') entries.push({ file, header });
+    } catch {
+      /* 坏文件跳过 */
+    }
+  }
+  const fileOf = new Map(entries.map((entry) => [entry.header.id, entry.file]));
+  const rootEntry = entries.find((entry) => entry.header.id === rootId);
+  if (rootEntry === undefined) throw new Error(`找不到会话 ${rootId}`);
+
+  const rootCost = foldEvents(await loadEvents(rootEntry.file)).view;
+  const descendants = buildDescendants(entries, rootId);
+  const children = [];
+  for (const descendant of descendants) {
+    const events = await loadEvents(fileOf.get(descendant.id));
+    // 播种会话带继承前缀：那部分已经在父会话里计过费，不能重复算
+    const seed = events.find((event) => event.type === 'session/end-seed' && event.data?.inherited === true);
+    const base = typeof seed?.seq === 'number' ? seed.seq : -1;
+    const own = events.filter((event) => event.type === 'session' || (typeof event.seq === 'number' && event.seq > base));
+    const { view } = foldEvents(own);
+    children.push({ id: descendant.id, depth: descendant.depth, microFen: view.microFen, calls: view.pricedCalls });
+    console.log(`  ${'  '.repeat(descendant.depth - 1)}${view.yuan.padStart(14)}  ${String(view.pricedCalls).padStart(4)} 次  ${descendant.id}`);
+  }
+  const summary = summarizeChildren(children);
+  console.log(`\n  主会话  ${rootCost.yuan.padStart(14)}  ${String(rootCost.pricedCalls).padStart(4)} 次  ${rootId}`);
+  console.log(`  子会话  ${formatMoney(summary.microFen).padStart(14)}  ${String(summary.calls).padStart(4)} 次  （${summary.count} 个）`);
+  console.log(`  合计    ${formatMoney(summary.microFen + rootCost.microFen).padStart(14)}`);
+  return { root: rootCost, children: summary };
+}
+
 async function main(argv) {
   const args = argv.slice(2);
   const asJson = args.includes('--json');
   const all = args.includes('--all');
+  const treeIndex = args.indexOf('--tree');
+  if (treeIndex !== -1) {
+    const rootId = args[treeIndex + 1];
+    if (rootId === undefined || rootId.startsWith('--')) throw new Error('--tree 需要会话 id');
+    await reportTree(rootId);
+    return;
+  }
+
   const target = args.find((arg) => !arg.startsWith('--'));
 
   const root = sessionsRoot();
@@ -160,7 +251,11 @@ async function main(argv) {
   else report(header?.id ?? file, view);
 }
 
-main(process.argv).catch((error) => {
-  console.error(`cost: ${error?.message ?? error}`);
-  process.exit(1);
-});
+// 只在被直接执行时跑 CLI：被别的模块 import（分析脚本、测试）时不应触发一次重放。
+const invokedDirectly = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (invokedDirectly) {
+  main(process.argv).catch((error) => {
+    console.error(`cost: ${error?.message ?? error}`);
+    process.exit(1);
+  });
+}
