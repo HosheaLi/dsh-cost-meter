@@ -8,7 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { costProjection, createMethods, SEARCH_TOOLS, RPC_PATH } from '../lib/index.js';
+import { costProjection, createMethods, readSessionCost, SEARCH_TOOLS, RPC_PATH } from '../lib/index.js';
 
 /** 造一个最小 host ctx。 */
 function stubCtx(services = {}) {
@@ -111,4 +111,50 @@ test('平台拒绝查询时 balance 抛错（UI 会显示失败原因）', async
   };
   const methods = createMethods(stubCtx({ deepseekAccount: account }));
   await assert.rejects(() => methods.balance(), /平台拒绝/);
+});
+
+test('活的子会话通过 getProjections 读取实时投影', async () => {
+  const live = { id: 'live-child' };
+  const view = { microFen: 1234, yuan: '¥ 0.00CNY', pricedCalls: 2, tokens: { uncached: 1, cacheRead: 0, output: 0 }, models: [] };
+  const ctx = stubCtx({
+    sessions: { get: (id) => (id === live.id ? live : undefined) },
+    sessionProjections: {
+      getProjections: (session, keys) => {
+        assert.equal(session, live);
+        assert.deepEqual(keys, ['sessionCost']);
+        return { values: { sessionCost: view } };
+      },
+    },
+  });
+
+  const result = await readSessionCost(ctx, live.id, undefined);
+  assert.equal(result.source, 'live');
+  assert.equal(result.view, view);
+  assert.equal(result.running, false);
+});
+
+test('已结束子会话通过 getProjectionsFromCache 零 I/O 读取', async () => {
+  const header = { id: 'cold-child', parentSession: 'root' };
+  const view = { microFen: 4321, yuan: '¥ 0.00CNY', pricedCalls: 3, tokens: { uncached: 1, cacheRead: 0, output: 0 }, models: [] };
+  let opened = 0;
+  const ctx = stubCtx({
+    sessionProjections: {
+      getProjectionsFromCache: (received, keys) => {
+        assert.equal(received, header);
+        assert.deepEqual(keys, ['sessionCost']);
+        return { values: { sessionCost: view } };
+      },
+    },
+    sessionPersistence: {
+      open: async () => {
+        opened += 1;
+        throw new Error('不应触发冷读');
+      },
+    },
+  });
+
+  const result = await readSessionCost(ctx, header.id, header);
+  assert.equal(result.source, 'cache');
+  assert.equal(result.view, view);
+  assert.equal(opened, 0);
 });
