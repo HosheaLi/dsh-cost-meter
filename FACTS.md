@@ -1,16 +1,16 @@
 # 代码事实基线
 
 本文只记录当前仓库代码与已验证运行结果能够支持的事实，作为 README 与实现说明的唯一基线。
-基线核对环境：DSH `0.3.0-rc.2`（desktop profile）、Node `24.22.3`；仓库版本 `0.1.1`。
+基线核对环境：DSH `0.4.0-rc.1`（desktop profile）、Node `24.22.3`；仓库版本 `0.2.0`。
 
 ## 1. 包与运行入口
 
-- 包名 `dsh-cost-meter`，版本 `0.1.1`，`engines.dsh` 为 `^0.3.0-rc.2`，`engines.node` 为 `>=22`（`package.json`）。
+- 包名 `@hosheali/dsh-cost-meter`，版本 `0.2.0`，`engines.dsh` 为 `^0.4.0-rc.1`，`engines.node` 为 `>=22`，`publishConfig.access` 为 `public`（`package.json`）。本版本仅支持 DSH 0.4 系列，不再接受 DSH 0.3。npm 上无作用域的 `dsh-cost-meter` 属于其他项目。
 - Host 入口 `lib/index.js` 导出 `name = 'cost-meter'`、`inject = ['sessionProjections']`、`apply(ctx)`；`apply` 为异步函数。
 - 投影单元 `costProjection`：key 为 `sessionCost`，`stateVersion` 为 `2`；包含 `init`、`apply`、`stateSchema` 与 `wire` 视图（`lib/index.js#L217`）。
-- Client 入口 `lib/client.js` 通过 `window.__ModuleLoader__.load({ id: 'dsh-cost-meter', factory })` 注册；入口 `apply` 的 `inject` 为 `['slots', 'locale']`。
+- Client 入口 `lib/client.js` 通过 `window.__ModuleLoader__.load({ id: '@hosheali/dsh-cost-meter', factory })` 注册；入口 `apply` 的 `inject` 为 `['slots', 'locale']`。
 - `package.json` 声明 `dsh.bundle.patch: ./cordis.patch.yml`，以及 `dsh.client`（`platform: web`、`immediately: true`、`inject` 两个客户端包）。
-- `cordis.patch.yml` 只插入一行：`id: cost-meter`、`name: 'dsh-cost-meter'`。
+- `cordis.patch.yml` 只插入一行：`id: cost-meter`、`name: '@hosheali/dsh-cost-meter'`。
 
 ## 2. Host 侧数据与 RPC
 
@@ -58,6 +58,10 @@
 
 ## 6. 验证记录
 
+- 2026-12-28：按 DSH `0.4.0-rc.1` 核对 `v0.3.0-rc.2` 至 `v0.4.0-alpha.3` 的升级指南；插件使用的 `sessionProjections.register`、`webServer.register`、`deepseekAccount`、`sessionPersistence.open`、`conversation.composer.dock` 与 `props.useProjection` 在目标版本中仍存在。
+- 2026-12-28：`node --test "test/**/*.test.js"` → `tests 82`、`pass 82`、`fail 0`（7 个测试文件）；新增 balance 上报版本、包名、bundle patch 名与客户端模块 id 一致性测试。
+- 2026-12-28：`node --check lib/index.js`、`node --check lib/client.js`、`node --check bin/cost.mjs` 通过；`node -e "import('./lib/index.js')"` 输出 `import-ok`。
+- 2026-12-28 运行时：DSH `0.4.0-rc.1`（desktop profile）重新组合 `dsh-cost-meter` 后，`~/.dsh/cost-meter/diag.log` 于 `2026-12-28T01:31:25.993Z` 记录 `register-ok via=inject key=sessionCost v=2` 与 `apply-ok`，随后记录 `clientProbe` 与 `costTree`。
 - 2026-12-15：`node --test "test/**/*.test.js"` → `tests 80`、`pass 80`、`fail 0`（7 个测试文件）。
 - 2026-12-15：`node --check lib/index.js`、`node --check lib/client.js`、`node --check bin/cost.mjs` 通过；`node -e "import('./lib/index.js')"` 可加载。
 - 2026-12-14 运行时：DSH `0.3.0-rc.2` 下重新组合 `include:cost-meter` 后，`~/.dsh/cost-meter/diag.log` 出现 `register-ok via=inject key=sessionCost v=2` 与 `apply-ok`。

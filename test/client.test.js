@@ -15,14 +15,18 @@ import { readFileSync } from 'node:fs';
 
 import { formatMoney } from '../lib/pricing.js';
 
+const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+
 /** 用最小 react 桩把 client bundle 加载起来，返回它的 `__logic`。 */
 function loadClientLogic() {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
   let captured;
+  let registrationId;
   const sandbox = {
     window: {
       __ModuleLoader__: {
         load(definition) {
+        registrationId = definition.id;
         captured = definition.factory(() => ({
           createElement: () => null,
           Fragment: 'fragment',
@@ -44,6 +48,7 @@ function loadClientLogic() {
   // 只读执行，不触及网络：bundle 顶层只做定义。
   new Function('window', 'document', 'navigator', 'fetch', source)(sandbox.window, sandbox.document, sandbox.navigator, sandbox.fetch);
   assert.equal(typeof captured?.__logic, 'object');
+  assert.equal(registrationId, packageJson.name);
   return captured.__logic;
 }
 

@@ -1,6 +1,6 @@
 {
-  "name": "dsh-cost-meter",
-  "version": "0.1.1",
+  "name": "@hosheali/dsh-cost-meter",
+  "version": "0.2.0",
   "description": "在对话统计条上显示按 DeepSeek 官方峰谷价目逐次计价的费用，并可与账户余额对账",
   "repository": {
     "type": "git",
@@ -44,12 +44,14 @@
   },
   "engines": {
     "node": ">=22",
-    "dsh": "^0.3.0-rc.2"
+    "dsh": "^0.4.0-rc.1"
   },
   "scripts": {
     "test": "node --test \"test/**/*.test.js\"",
     "cost": "node bin/cost.mjs"
   },
   "license": "MIT",
-  "private": true
+  "publishConfig": {
+    "access": "public"
+  }
 }

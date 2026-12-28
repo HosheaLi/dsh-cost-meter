@@ -7,8 +7,11 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { costProjection, createMethods, readSessionCost, SEARCH_TOOLS, RPC_PATH } from '../lib/index.js';
+
+const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 /** 造一个最小 host ctx。 */
 function stubCtx(services = {}) {
@@ -63,6 +66,12 @@ test('RPC 路径与客户端约定一致', () => {
   assert.equal(RPC_PATH, '/api/cost-meter/rpc');
 });
 
+test('bundle patch 注入的包名与 package.json 一致', () => {
+  const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8');
+  const match = patch.match(/^\s+name: '([^']+)'/m);
+  assert.equal(match?.[1], packageJson.name);
+});
+
 test('status 暴露当前价目段、模型清单与核对日期', () => {
   const methods = createMethods(stubCtx());
   const status = methods.status();
@@ -102,6 +111,24 @@ test('登录后 balance 透传钱包与赠金，并带上采样时间', async ()
   assert.deepEqual(value.wallets, [{ currency: 'CNY', balance: '42.5' }]);
   assert.deepEqual(value.bonusWallets, [{ currency: 'CNY', balance: '5' }]);
   assert.equal(typeof value.at, 'number');
+});
+
+test('balance 上报的客户端版本与 package.json 一致，兼容声明针对 DSH 0.4', async () => {
+  let client;
+  const account = {
+    getState: async () => ({ status: 'signed-out', links: {}, attempt: null }),
+    getBalance: async (received) => {
+      client = received;
+      return null;
+    },
+  };
+  const methods = createMethods(stubCtx({ deepseekAccount: account }));
+  await methods.balance();
+  assert.equal(client.version, packageJson.version);
+  assert.equal(packageJson.engines.dsh, '^0.4.0-rc.1');
+  assert.equal(packageJson.name, '@hosheali/dsh-cost-meter');
+  assert.equal(packageJson.private, undefined);
+  assert.equal(packageJson.publishConfig?.access, 'public');
 });
 
 test('平台拒绝查询时 balance 抛错（UI 会显示失败原因）', async () => {

@@ -4,7 +4,7 @@ English | [简体中文](README.md)
 
 Adds a **¥ cost** pill to the composer statistics bar in DeepSeek Harness (DSH). It prices every call using DeepSeek's official peak/off-peak schedule, shows this session plus its sub-sessions, the current turn's cost, and the current peak/off-peak period, and supports pricing updates and account-balance reconciliation.
 
-Version: `0.1.1`. Verified against DSH `0.3.0-rc.2`; `package.json` declares `engines.dsh: ^0.3.0-rc.2` and `engines.node: >=22`.
+Version: `0.2.0`. Verified against DSH `0.4.0-rc.1`; `package.json` declares `engines.dsh: ^0.4.0-rc.1` and `engines.node: >=22`. This release supports the DSH 0.4 series only and no longer supports DSH 0.3 or earlier.
 
 ## Features
 
@@ -17,7 +17,9 @@ Version: `0.1.1`. Verified against DSH `0.3.0-rc.2`; `package.json` declares `en
 
 ## Installation
 
-This repository is itself a DSH bundle package (`package.json` declares `dsh.bundle.patch` and `dsh.client`). Link the repository directory into the profile's bundle list, or insert the `cost-meter` row from `cordis.patch.yml` into the profile's `cordis.patch.yml`, then recompose the profile.
+This repository is itself a DSH bundle package (`package.json` declares `dsh.bundle.patch` and `dsh.client`); both its package name and bundle name are `@hosheali/dsh-cost-meter`. Link the repository directory into the profile's bundle list, or insert the `cost-meter` row from `cordis.patch.yml` into the profile's `cordis.patch.yml`, then recompose the profile.
+
+The npm release name is `@hosheali/dsh-cost-meter`; the unscoped npm package `dsh-cost-meter` belongs to another project and is not this plugin.
 
 The Host half requires `ctx.sessionProjections` (declared via `inject`) and registers `/api/cost-meter/rpc` through `ctx.webServer`; the Client half requires `slots` and `locale`. The RPC route uses the host webServer's default authentication policy.
 
@@ -86,7 +88,7 @@ node --check lib/client.js
 node --check bin/cost.mjs
 ```
 
-The repository currently has 7 test files and all 80 tests pass; full verification records and code evidence are in [FACTS.md](FACTS.md).
+The repository currently has 7 test files and all 82 tests pass; full verification records and code evidence are in [FACTS.md](FACTS.md).
 
 ## License
 

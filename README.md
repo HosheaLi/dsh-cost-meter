@@ -4,7 +4,7 @@
 
 在 DeepSeek Harness（DSH）对话底部的统计条上增加一枚 **¥ 费用**胶囊：按 DeepSeek 官方峰谷价目逐次计价，显示本会话与子会话合计、本回合花费、当前峰谷时段，并支持价目同步与账户余额对账。
 
-当前版本：`0.1.1`。已按 DSH `0.3.0-rc.2` 核查；`package.json` 声明 `engines.dsh: ^0.3.0-rc.2`、`engines.node: >=22`。
+当前版本：`0.2.0`。已按 DSH `0.4.0-rc.1` 核查；`package.json` 声明 `engines.dsh: ^0.4.0-rc.1`、`engines.node: >=22`。本版本仅支持 DSH 0.4 系列，不再支持 DSH 0.3 及更早版本。
 
 ## 功能
 
@@ -17,7 +17,9 @@
 
 ## 安装
 
-本仓库本身就是一个 DSH bundle 包（`package.json` 声明 `dsh.bundle.patch` 与 `dsh.client`）。将仓库目录以本地 link 方式加入 profile 的 bundle 列表，或在 profile 的 `cordis.patch.yml` 中插入 `cordis.patch.yml` 里的 `cost-meter` 行；重新组合 profile 后生效。
+本仓库本身就是一个 DSH bundle 包（`package.json` 声明 `dsh.bundle.patch` 与 `dsh.client`），包名与 bundle 名均为 `@hosheali/dsh-cost-meter`。将仓库目录以本地 link 方式加入 profile 的 bundle 列表，或在 profile 的 `cordis.patch.yml` 中插入 `cordis.patch.yml` 里的 `cost-meter` 行；重新组合 profile 后生效。
+
+npm 发布名为 `@hosheali/dsh-cost-meter`；npm 上无作用域的 `dsh-cost-meter` 属于其他项目，不是本插件。
 
 Host 半边依赖 `ctx.sessionProjections`（已声明 `inject`），并通过 `ctx.webServer` 注册 `/api/cost-meter/rpc`；Client 半边依赖 `slots` 与 `locale`。RPC 路由沿用宿主 webServer 的默认鉴权策略。
 
@@ -86,7 +88,7 @@ node --check lib/client.js
 node --check bin/cost.mjs
 ```
 
-当前仓库共 7 个测试文件、80 项测试全部通过；完整验证记录与代码依据见 [FACTS.md](FACTS.md)。
+当前仓库共 7 个测试文件、82 项测试全部通过；完整验证记录与代码依据见 [FACTS.md](FACTS.md)。
 
 ## 许可证
 
